@@ -3,7 +3,9 @@
   'use strict';
   const cfg = window.SANPO_AUTH_CONFIG || {};
   const configured = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(cfg.url || '') && /^sb_publishable_[A-Za-z0-9_-]+$/.test(cfg.publishableKey || '');
+  // Return to the same HTTPS origin so the PKCE verifier remains available.
   const redirect = location.origin + location.pathname;
+  let oauthPending = false;
   let client, account = null, busy = false, status = configured ? 'Connecting…' : 'Accounts are not configured yet.', ready = false;
   const local = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -120,7 +122,7 @@
     startSync();render();
   }
   function btn(action,label,primary=false) {
-    return '<button type="button" data-account="'+action+'"'+(primary?' class="primary"':'')+(busy?' disabled':'')+'>'+label+'</button>';
+    return '<button type="button" data-account="'+action+'"'+(primary?' class="primary"':'')+((busy||(action==='google'&&oauthPending))?' disabled':'')+'>'+label+'</button>';
   }
   window.sanpoAccount = {saveLocal,localChanged,paintStatus,panel() {
     const title = account ? 'Your account.' : 'Guest profile.';
@@ -139,7 +141,7 @@
     dialog.innerHTML = '<form id="accountForm"><div class="modal-head"><h2>'+titles[mode]+'</h2><button type="button" class="small" data-account="close" aria-label="Close">×</button></div>'+
       (email?'<div class="field"><label for="accountEmail">Email address</label><input id="accountEmail" name="email" type="email" autocomplete="email" required></div>':'')+
       (password?'<div class="field"><label for="accountPassword">Password</label><input id="accountPassword" name="password" type="password" autocomplete="'+(mode==='signin'?'current-password':'new-password')+'" '+(mode==='signin'?'':'minlength="12"')+' required></div>':'')+
-      (mode==='signup'?'<p class="muted">Use at least 12 characters. Your email and synced workspace will be stored by the authentication and database provider.</p>':'')+
+      (mode==='signup'?'<p class="muted">Use at least 12 characters. Your email and synced workspace will be stored by the authentication and database provider. Open your confirmation link in this same browser.</p>':'')+
       '<p class="muted" id="accountMessage" role="status"></p><div class="actions"><button class="primary" type="submit">'+(mode==='reset'?'Send reset link':mode==='recover'?'Update password':mode==='signup'?'Create account':'Sign in')+' ↗</button></div></form>';
     const form = dialog.querySelector('form');
     form.onsubmit = async e => {
@@ -155,7 +157,7 @@
         if(mode==='recover') result=await client.auth.updateUser({password});
         if(result.error) throw result.error;
         if(mode==='signup'&&!result.data.session) { message.textContent='If registration is available for this address, check your email to confirm.'; form.reset(); }
-        else if(mode==='reset') {message.textContent='If an account exists, a reset link will be sent.';form.reset();}
+        else if(mode==='reset') {message.textContent='If an account exists, a reset link will be sent. Open it in this same browser.';form.reset();}
         else {dialog.close();form.reset();route('profile');notify(mode==='recover'?'Password updated.':'Signed in.');}
       } catch (err) { message.textContent=err.message||'Unable to complete this request.'; }
       finally { submit.disabled=false; }
@@ -179,8 +181,22 @@
     if(!ready||busy)return;
     if(['signin','signup','reset'].includes(action)){openForm(action);return;}
     if(action==='google'){
-      const r=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect}});
-      if(r.error)notify(r.error.message);return;
+      if(!cfg.googleEnabled||oauthPending||account)return;
+      oauthPending=true;redraw();
+      try {
+        const r=await client.auth.signInWithOAuth({provider:'google',options:{
+          redirectTo:redirect,skipBrowserRedirect:true,
+          queryParams:{prompt:'select_account'}
+        }});
+        if(r.error)throw r.error;
+        const target=new URL(r.data.url);
+        if(target.origin!==new URL(cfg.url).origin||target.pathname!=='/auth/v1/authorize')throw Error('Unexpected authentication destination.');
+        try{sessionStorage.setItem('sanpo-oauth-return','google')}catch{}
+        location.assign(target.href);
+      }catch{
+        oauthPending=false;redraw();notify('Google sign-in could not start. Please try again or use email.');
+      }
+      return;
     }
     if(!account)return;
     if(action==='save'){if(blocked){notify('Resolve the conflict or export your local data first.');return;}await sync(true);return;}
@@ -216,15 +232,17 @@
     finally{busy=false;redraw();if(account&&!blocked)schedule();}
   }
   document.addEventListener('click',e=>{const b=e.target.closest('[data-account]');if(b)run(b.dataset.account).catch(err=>notify(err.message||'Account action failed.'));});
+  window.addEventListener('pageshow',()=>{if(oauthPending){oauthPending=false;redraw();}});
   async function init(){
     if(!configured){redraw();return;}
     try{
       await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1';script.onload=resolve;script.onerror=reject;document.head.append(script);});
-      client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+      client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
       ready=true;
       client.auth.onAuthStateChange((event,session)=>{setTimeout(()=>{
         adopt(session?.user||null);
         if(event==='PASSWORD_RECOVERY'){route('profile');openForm('recover');}
+        if(event==='SIGNED_IN'&&session?.user){try{if(sessionStorage.getItem('sanpo-oauth-return')==='google'){sessionStorage.removeItem('sanpo-oauth-return');route('profile');}}catch{}}
         if(event==='INITIAL_SESSION'&&!session){status='Optional account access is ready.';redraw();}
       },0);});
     }catch{status='Account service is unavailable. Guest mode still works.';redraw();}
