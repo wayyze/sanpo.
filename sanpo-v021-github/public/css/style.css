@@ -12,3 +12,7 @@
 #boardSelect{padding-left:36px;text-align:center;text-align-last:center;min-height:44px}
 #boardSelect option{text-align:left}
 @media(max-width:650px){.overview-head{align-items:flex-start;gap:6px}}
+
+/* Account sync status */
+#syncStatus{font:11px var(--mono);letter-spacing:.4px;text-transform:uppercase;white-space:normal;text-align:right}
+#syncStatus[data-state='Conflict'],#syncStatus[data-state='Offline'],#syncStatus[data-state='Sync unavailable']{font-weight:700;color:var(--fg)}
