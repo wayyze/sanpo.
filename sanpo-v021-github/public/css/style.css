@@ -8,7 +8,34 @@
 
 /* V0.2.1: compact overview and balanced dropdown controls. */
 .overview-head{align-items:center;margin-bottom:20px}
-#boardSelect,#linkedTask{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23f5f5f5' stroke-width='1.5' stroke-linecap='square'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 12px;padding-right:36px}
-#boardSelect{padding-left:36px;text-align:center;text-align-last:center;min-height:44px}
-#boardSelect option{text-align:left}
+#boardSelect,#goalSelect,#linkedTask{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23f5f5f5' stroke-width='1.5' stroke-linecap='square'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 12px;padding-right:36px}
+#boardSelect,#goalSelect{padding-left:36px;text-align:center;text-align-last:center;min-height:44px}
+#boardSelect option,#goalSelect option{text-align:left}
 @media(max-width:650px){.overview-head{align-items:flex-start;gap:6px}}
+
+/* Account sync status */
+#syncStatus{font:11px var(--mono);letter-spacing:.4px;text-transform:uppercase;white-space:normal;text-align:right}
+#syncStatus[data-state='Conflict'],#syncStatus[data-state='Offline'],#syncStatus[data-state='Sync unavailable']{font-weight:700;color:var(--fg)}
+
+/* Harada export: override the screen grid and viewport-height rules last. */
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  html,body{display:block!important;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff;color:#000}
+  .skip,.top,.ticker,footer,.head,.toolbar,.no-print,dialog,#toast,#mascot{display:none!important}
+  main{display:block!important;position:static!important;width:100%!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;animation:none!important;transform:none!important;overflow:visible!important}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .print-only{display:block!important;margin:0 0 3mm}
+  .print-only h1{font-size:18pt;line-height:1.15;margin:0 0 2mm;overflow-wrap:anywhere}
+  .print-only p{font-size:10pt;line-height:1.2;margin:0}
+  main>.panel{padding:0!important;margin:0!important;border:0;background:white}
+  .chart-wrap{padding:0!important;margin:0!important;overflow:visible!important}
+  .harada-grid{width:100%!important;min-width:0!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:1mm;break-inside:avoid;page-break-inside:avoid}
+  .harada-grid .block{height:52mm;min-height:0;grid-template-rows:repeat(3,minmax(0,1fr));gap:0;break-inside:avoid;border:1px solid #222}
+  .harada-grid .central{border:2px solid #222}
+  .harada-grid .cell{height:100%;min-height:0!important;padding:.8mm;gap:.4mm;overflow:hidden;justify-content:flex-start;font-size:8pt;line-height:1.05;box-shadow:none;transform:none}
+  .harada-grid .cell .num{flex:none;font-size:6pt;line-height:1.1}
+  .harada-grid .cell>span:last-child{display:-webkit-box;flex:0 0 auto;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere}
+  .harada-grid .cell.goal{font-size:9pt}
+  .harada-grid .cell.goal>span:last-child{-webkit-line-clamp:3}
+  .harada-grid .cell.complete{background:#eee!important;text-decoration:line-through}
+}
