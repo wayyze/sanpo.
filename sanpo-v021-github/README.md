@@ -67,3 +67,4 @@ The repository layout separates the V0.2 standalone build into HTML, CSS and Jav
 - Removed the overview headline and tagline.
 - Centered the board selector and aligned the task selector chevron.
 - Renamed the Harada empty-state heading to “The next goal”.
+- Deployment: Cloudflare Workers with GitHub CI/CD.
