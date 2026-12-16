@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const {canonical,decide}=require('../public/js/sync-core.js');
+const d=(o={})=>decide({local:'A',remote:'A',base:'A',revision:1,remoteRevision:1,pristine:false,...o});
+assert.equal(canonical({b:2,a:[{y:3,x:2}]}),canonical({a:[{x:2,y:3}],b:2}));
+assert.equal(d(),'clean');
+assert.equal(d({local:'B'}),'push');
+assert.equal(d({remote:'B',remoteRevision:2}),'pull');
+assert.equal(d({local:'B',remote:'C',remoteRevision:2}),'conflict');
+assert.equal(d({remote:'B',local:'empty',base:null,revision:null,pristine:true}),'pull');
+assert.equal(d({remote:'B',local:'edited',base:null,revision:null}),'conflict');
+assert.equal(d({remote:null,revision:null,base:null}),'push');
+assert.equal(d({remote:null}),'conflict');
+assert.equal(d({local:'B',base:null}),'push');
+assert.equal(d({local:'B',base:null,remote:'C',remoteRevision:2}),'conflict');
+assert.equal(d({local:'B',remote:'B',remoteRevision:2}),'clean');
+console.log('12 sync reconciliation assertions passed');
