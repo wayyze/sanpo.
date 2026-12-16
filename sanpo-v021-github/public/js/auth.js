@@ -117,7 +117,7 @@
     S = readWorkspace(workspaceStorageKey);
     query = ''; archived = false; selectedDay = today();
     status = account ? 'Signed in. Cloud backup is available from this profile.' : 'Guest mode. Your local workspace is unchanged.';
-    render();startSync();
+    startSync();render();
   }
   function btn(action,label,primary=false) {
     return '<button type="button" data-account="'+action+'"'+(primary?' class="primary"':'')+(busy?' disabled':'')+'>'+label+'</button>';
