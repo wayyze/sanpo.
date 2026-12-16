@@ -30,11 +30,12 @@
   main>.panel{padding:0!important;margin:0!important;border:0;background:white}
   .chart-wrap{padding:0!important;margin:0!important;overflow:visible!important}
   .harada-grid{width:100%!important;min-width:0!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:1mm;break-inside:avoid;page-break-inside:avoid}
-  .harada-grid .block{height:48mm;min-height:0;grid-template-rows:repeat(3,minmax(0,1fr));gap:0;break-inside:avoid;border:1px solid #222}
+  .harada-grid .block{height:52mm;min-height:0;grid-template-rows:repeat(3,minmax(0,1fr));gap:0;break-inside:avoid;border:1px solid #222}
   .harada-grid .central{border:2px solid #222}
-  .harada-grid .cell{height:100%;min-height:0!important;padding:1.2mm;gap:.6mm;overflow:hidden;justify-content:flex-start;font-size:8pt;line-height:1.1;box-shadow:none;transform:none}
+  .harada-grid .cell{height:100%;min-height:0!important;padding:.8mm;gap:.4mm;overflow:hidden;justify-content:flex-start;font-size:8pt;line-height:1.05;box-shadow:none;transform:none}
   .harada-grid .cell .num{flex:none;font-size:6pt;line-height:1.1}
-  .harada-grid .cell>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere}
+  .harada-grid .cell>span:last-child{display:-webkit-box;flex:0 0 auto;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere}
   .harada-grid .cell.goal{font-size:9pt}
+  .harada-grid .cell.goal>span:last-child{-webkit-line-clamp:3}
   .harada-grid .cell.complete{background:#eee!important;text-decoration:line-through}
 }
