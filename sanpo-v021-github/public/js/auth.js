@@ -14,6 +14,15 @@
   };
   const accountKey = id => key + ':account:' + id;
   const revisionKey = id => accountKey(id) + ':revision';
+  const clearMarker = id => accountKey(id) + ':clear-marker';
+  const cacheKeys = id => [accountKey(id),revisionKey(id),accountKey(id)+':sync-meta',accountKey(id)+':tab-recovery'];
+  function clearAccountCache(id,broadcast=true){
+    let cleared=true;
+    for(const k of cacheKeys(id)){try{localStorage.removeItem(k);if(localStorage.getItem(k)!==null)cleared=false;}catch{cleared=false;}}
+    if(broadcast){try{localStorage.setItem(clearMarker(id),String(Date.now()));localStorage.removeItem(clearMarker(id));}catch{cleared=false;}}
+    return cleared;
+  }
+  const deletedAccounts=new Set();
   const valid = s => s && Array.isArray(s.boards) && s.boards.length && Array.isArray(s.tasks) && Array.isArray(s.goals) && Array.isArray(s.sessions) && s.prefs;
   function readWorkspace(k) { try { const s = JSON.parse(local.get(k)); return valid(s) && s.timer ? s : defaults(); } catch { return defaults(); } }
   const {canonical,decide}=window.SanpoSyncCore;
@@ -106,10 +115,21 @@
   window.addEventListener('online',()=>schedule(0));
   window.addEventListener('offline',()=>{if(account&&!blocked)state('Offline','Offline — changes remain in this browser.');});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0);});
-  window.addEventListener('storage',e=>{if(account&&e.key===workspaceStorageKey&&e.newValue!==lastDisk){tabConflict=true;failConflict('Another tab changed this workspace. Close this tab after exporting any unsaved changes.');}});
+  window.addEventListener('storage',e=>{
+    if(e.storageArea!==localStorage)return;
+    const prefix=key+':account:',suffix=':clear-marker';
+    if(e.key?.startsWith(prefix)&&e.key.endsWith(suffix)&&e.newValue){
+      const id=e.key.slice(prefix.length,-suffix.length);
+      if(!/^[a-f0-9-]{36}$/i.test(id))return;
+      if(account?.id===id){if(dialog.open)dialog.close();adopt(null);notify('Signed out on another tab. This account cache was cleared.');}
+      clearAccountCache(id,false);return;
+    }
+    if(account&&e.key===workspaceStorageKey&&e.newValue!==lastDisk){tabConflict=true;failConflict('Another tab changed this workspace. Close this tab after exporting any unsaved changes.');}
+  });
 
   function notify(message) { status = message; redraw(); toast(message); }
   function adopt(user) {
+    if(user&&deletedAccounts.has(user.id))user=null;
     if ((user?.id || null) === (account?.id || null)) { account = user || null; return; }
     if(dlg.open) dlg.close();
     if(noiseSource){try{noiseSource.stop()}catch{}noiseSource=null;}
@@ -128,11 +148,12 @@
     const title = account ? 'Your account.' : 'Guest profile.';
     const label = account ? 'ACCOUNT / PRIVATE WORKSPACE' : 'ACCOUNT / LOCAL WORKSPACE';
     const details = account ? '<p>'+esc(account.email || 'Signed in')+'</p><p class="muted">Changes sync automatically when online. The running timer remains on this device. Conflicting edits are kept locally until you choose how to resolve them.</p>' : '<p class="muted">Use sanpo without an account. Your guest workspace stays on this device unless you choose to copy it into an account.</p>';
-    let actions = account ? btn('save','Sync now',true)+btn('load','Restore from cloud')+btn('import','Copy guest data')+btn('signout','Sign out') : (ready ? btn('signin','Sign in',true)+btn('signup','Create account')+btn('reset','Forgot password?')+(cfg.googleEnabled?btn('google','Continue with Google'):'') : '');
+    let actions = account ? btn('save','Sync now',true)+btn('load','Restore from cloud')+btn('import','Copy guest data')+btn('signout','Sign out')+(cfg.deleteEnabled?btn('delete','Delete account'):'') : (ready ? btn('signin','Sign in',true)+btn('signup','Create account')+btn('reset','Forgot password?')+(cfg.googleEnabled?btn('google','Continue with Google'):'') : '');
     return '<section class="panel profile-account"><span class="label">'+label+'</span><h2>'+title+'</h2>'+details+'<p class="muted" id="accountSyncMessage" role="status">'+esc(status)+'</p><div class="actions">'+actions+'<button data-do="settings">Preferences &amp; backups ↗</button></div></section>';
   }};
   const dialog = document.createElement('dialog');
   dialog.id = 'accountDialog';
+  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
   document.body.append(dialog);
   const titles = {signin:'Sign in.',signup:'Create your account.',reset:'Reset your password.',recover:'Choose a new password.'};
   function openForm(mode) {
@@ -164,6 +185,19 @@
     };
     if(!dialog.open)dialog.showModal();
   }
+  function openSignOut(){
+    const clean=syncState==='All changes saved'&&!blocked&&!tabConflict&&idleTimer();
+    dialog.innerHTML='<form><div class="modal-head"><h2>Sign out.</h2><button type="button" class="small" data-account="close" aria-label="Close">×</button></div><p>Clear this account’s local workspace from this browser when you sign out. Guest data and cloud data are unaffected.</p><p class="muted">'+(clean?'Your workspace was last reported synced. Export a backup if you want to keep a copy.':'Your workspace may have unsynced changes, a conflict or an active timer. Export a backup before clearing this device.')+'</p><div class="actions"><button type="button" data-account="backup">Export backup</button></div><label class="row"><input type="checkbox" name="clear" checked> Clear account data on this device</label><p class="muted">Uncheck only if this is your own trusted device and you need to retain local changes.</p><label class="row"><input type="checkbox" name="ack"> I understand clearing this device can remove unsynced work.</label><p id="accountMessage" class="muted" role="status"></p><div class="actions"><button type="button" data-account="close">Cancel</button><button type="submit" class="primary">Sign out ↗</button></div></form>';
+    const form=dialog.querySelector('form');
+    form.onsubmit=async e=>{e.preventDefault();const f=new FormData(form),clear=f.has('clear');if(clear&&!f.has('ack')){dialog.querySelector('#accountMessage').textContent='Confirm that you understand the risk to unsynced local work, or keep the local cache.';return;}await run('signoutConfirmed',{clear});};
+    if(!dialog.open)dialog.showModal();
+  }
+  function openDelete(){
+    dialog.innerHTML='<form><div class="modal-head"><h2>Delete your account.</h2><button type="button" class="small" data-account="close" aria-label="Close">×</button></div><p>This permanently removes your sign-in and cloud workspace, and clears this account’s local cache on this browser. Guest data is not deleted. Other devices may still have local copies. Export a backup first if you want to retain your tasks, goals and sessions.</p><p class="muted">For security you must have signed in within the last 10 minutes.</p><div class="actions"><button type="button" data-account="backup">Export backup</button></div><div class="field"><label for="deleteConfirm">Type DELETE to confirm</label><input id="deleteConfirm" name="confirm" required autocomplete="off" spellcheck="false" pattern="DELETE"></div><p id="accountMessage" class="muted" role="status"></p><div class="actions"><button type="button" data-account="close">Cancel</button><button type="submit" class="primary">Permanently delete account</button></div></form>';
+    const form=dialog.querySelector('form');
+    form.onsubmit=async e=>{e.preventDefault();if(new FormData(form).get('confirm')!=='DELETE')return;await run('deleteConfirmed',{confirm:'DELETE'});};
+    if(!dialog.open)dialog.showModal();
+  }
   function snapshot() { const s=JSON.parse(JSON.stringify(S));delete s.timer;return s; }
   async function remote(id) {
     const r=await client.from('sanpo_workspaces').select('workspace,revision,updated_at').eq('user_id',id).maybeSingle();
@@ -176,8 +210,9 @@
     S={...data,timer:{mode:'focus',remaining:p.focus*60,total:p.focus*60,end:null,taskId:'',count:0,interrupted:false}};
     query='';archived=false;if(fromCloud){local.set(workspaceStorageKey,JSON.stringify(S));lastDisk=local.get(workspaceStorageKey);lastObserved=signature();}else save();render();
   }
-  async function run(action) {
-    if(action==='close'){dialog.close();return;}
+  async function run(action,details={}) {
+    if(action==='close'){if(!busy)dialog.close();return;}
+    if(action==='backup'){if(account&&!busy)exportData();return;}
     if(!ready||busy)return;
     if(['signin','signup','reset'].includes(action)){openForm(action);return;}
     if(action==='google'){
@@ -199,15 +234,41 @@
       return;
     }
     if(!account)return;
+    if(action==='signout'){openSignOut();return;}
+    if(action==='delete'){if(cfg.deleteEnabled)openDelete();return;}
     if(action==='save'){if(blocked){notify('Resolve the conflict or export your local data first.');return;}await sync(true);return;}
     if(syncing){toast('Sync is in progress. Try again shortly.');return;}
     const id=account.id, token=epoch;
     busy=true;redraw();
+    const modalAction=['signoutConfirmed','deleteConfirmed'].includes(action);
+    if(modalAction)dialog.querySelectorAll('button,input').forEach(el=>el.disabled=true);
     try {
-      if(action==='signout'){
-        if(!confirm('Sign out? Unsynced changes and your account workspace remain cached on this browser. Export a backup if needed; avoid shared devices.'))return;
+      if(action==='signoutConfirmed'){
         const r=await client.auth.signOut({scope:'local'});if(r.error)throw r.error;
-        adopt(null);return;
+        if(account?.id===id)adopt(null);
+        if(dialog.open)dialog.close();
+        const cleared=!details.clear||clearAccountCache(id);
+        notify(cleared?(details.clear?'Signed out. Account cache cleared on this browser.':'Signed out. Account cache retained on this device.'):'Signed out, but some local cache could not be cleared. Clear this site’s browser data on a shared device.');
+        return;
+      }
+      if(action==='deleteConfirmed'){
+        if(!cfg.deleteEnabled||details.confirm!=='DELETE')return;
+        const sessionResult=await client.auth.getSession();
+        const session=sessionResult.data?.session;
+        if(sessionResult.error||!session?.access_token||session.user?.id!==id||!current(id,token))throw Error('Your session changed. Sign in again.');
+        const r=await client.functions.invoke('delete-account',{body:{confirm:'DELETE'},headers:{Authorization:'Bearer '+session.access_token}});
+        if(r.error){
+          let body=null;try{body=await r.error.context?.json();}catch{}
+          throw Error(body?.code==='RECENT_LOGIN_REQUIRED'?'Sign out and sign in again, then retry within 10 minutes.': 'Account deletion could not be confirmed. Your local workspace is retained; try again or contact support.');
+        }
+        if(r.data?.deleted!==true)throw Error('Account deletion could not be confirmed. Your local workspace is retained.');
+        deletedAccounts.add(id);
+        let signoutFailed=false;
+        if(account?.id===id){try{const out=await client.auth.signOut({scope:'local'});signoutFailed=!!out.error;}catch{signoutFailed=true;}adopt(null);}
+        const cleared=clearAccountCache(id);
+        if(dialog.open)dialog.close();
+        notify(cleared&&!signoutFailed?'Account deleted. This browser’s account cache was cleared.':'Account deleted. Clear this site’s browser data to finish removing local account information.');
+        return;
       }
       if(action==='import'){
         if(!idleTimer())throw Error('Finish or reset the current timer first.');
@@ -228,8 +289,8 @@
         markBase(id,r.revision,canonical(r.workspace));blocked=false;applyWorkspace(r.workspace,true);state('All changes saved','Cloud workspace restored.');toast('Cloud workspace restored.');return;
       }
 
-    } catch(err){notify(err.message||'Account action failed. Your local data is unchanged.');}
-    finally{busy=false;redraw();if(account&&!blocked)schedule();}
+    } catch(err){const message=err.message||'Account action failed. Your local data is unchanged.';notify(message);if(modalAction&&dialog.open){const el=dialog.querySelector('#accountMessage');if(el)el.textContent=message;}}
+    finally{busy=false;if(modalAction&&dialog.open)dialog.querySelectorAll('button,input').forEach(el=>el.disabled=false);redraw();if(account&&!blocked)schedule();}
   }
   document.addEventListener('click',e=>{const b=e.target.closest('[data-account]');if(b)run(b.dataset.account).catch(err=>notify(err.message||'Account action failed.'));});
   window.addEventListener('pageshow',()=>{if(oauthPending){oauthPending=false;redraw();}});
